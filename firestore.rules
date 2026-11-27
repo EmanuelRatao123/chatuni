@@ -1,0 +1,301 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Hardened Primitives
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(username) {
+      return username is string && username.size() >= 3 && username.size() <= 24 && username.matches('^[a-z0-9_]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'username', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'username', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && isValidUsername(data.username)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'username',
+          'displayName',
+          'bio',
+          'avatarUrl',
+          'bannerUrl',
+          'accentColor',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'username',
+          'displayName',
+          'bio',
+          'avatarUrl',
+          'bannerUrl',
+          'accentColor',
+          'visibility',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidUsername(data.username)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 40
+        && data.bio is string
+        && data.bio.size() <= 280
+        && data.avatarUrl is string
+        && data.avatarUrl.size() <= 500
+        && data.bannerUrl is string
+        && data.bannerUrl.size() <= 500
+        && data.accentColor in ['purple', 'violet', 'indigo', 'blue', 'fuchsia']
+        && data.visibility == 'public'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameReservation(data) {
+      return data.keys().hasAll(['uid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFriendship(data) {
+      return data.keys().hasAll(['requesterId', 'addresseeId', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['requesterId', 'addresseeId', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.requesterId)
+        && isValidId(data.addresseeId)
+        && data.requesterId != data.addresseeId
+        && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'type', 'title', 'body', 'read', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'type', 'title', 'body', 'read', 'createdAt'])
+        && isValidId(data.userId)
+        && data.type in ['welcome', 'security', 'profile_update', 'system']
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.body is string
+        && data.body.size() >= 1
+        && data.body.size() <= 400
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    // Private PII Account Records
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/usernames/$(incoming().username));
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: UpdateUsername
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['username', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/usernames/$(incoming().username))
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Public Profile Cards (Zero PII)
+    match /profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.visibility == 'public';
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/usernames/$(incoming().username));
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: EditProfileWithoutUsernameChange
+          (
+            incoming().username == existing().username
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'bio',
+              'avatarUrl',
+              'bannerUrl',
+              'accentColor',
+              'updatedAt'
+            ])
+          )
+          // Action: EditProfileWithUsernameSwap
+          || (
+            incoming().username != existing().username
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'username',
+              'bio',
+              'avatarUrl',
+              'bannerUrl',
+              'accentColor',
+              'updatedAt'
+            ])
+            && existsAfter(/databases/$(database)/documents/usernames/$(incoming().username))
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Atomic Username Uniqueness Registry (Zero PII)
+    match /usernames/{username} {
+      allow get: if isValidUsername(username);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidUsername(username)
+        && isValidUsernameReservation(incoming())
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/usernames/$(username));
+      allow update: if false;
+      allow delete: if isVerified()
+        && isValidUsername(username)
+        && existing().uid == request.auth.uid;
+    }
+
+    // Prepared Future Friendship Connections
+    match /friendships/{friendshipId} {
+      allow get: if isSignedIn()
+        && isValidId(friendshipId)
+        && (existing().requesterId == request.auth.uid || existing().addresseeId == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.requesterId == request.auth.uid || resource.data.addresseeId == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(friendshipId)
+        && isValidFriendship(incoming())
+        && incoming().requesterId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/profiles/$(incoming().addresseeId));
+      allow update: if isVerified()
+        && isValidId(friendshipId)
+        && isValidFriendship(incoming())
+        && existing().status == 'pending'
+        && incoming().requesterId == existing().requesterId
+        && incoming().addresseeId == existing().addresseeId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: AcceptFriendship
+          (
+            existing().addresseeId == request.auth.uid
+            && incoming().status == 'accepted'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action: DeclineFriendship (Terminal State)
+          || (
+            existing().addresseeId == request.auth.uid
+            && incoming().status == 'declined'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified()
+        && isValidId(friendshipId)
+        && (existing().requesterId == request.auth.uid || existing().addresseeId == request.auth.uid);
+    }
+
+    // Per-User Notifications
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn()
+        && isValidId(notificationId)
+        && existing().userId == request.auth.uid;
+      allow list: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isVerified()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().type == existing().type
+        && incoming().title == existing().title
+        && incoming().body == existing().body
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isVerified()
+        && isValidId(notificationId)
+        && existing().userId == request.auth.uid;
+    }
+  }
+}

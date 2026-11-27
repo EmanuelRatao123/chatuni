@@ -1,0 +1,6 @@
+{
+  "name": "Chatuni 2.0",
+  "description": "Modern dark-purple social messaging platform with secure authentication, persistent profiles, and modular messaging architecture.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
