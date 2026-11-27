@@ -16,10 +16,11 @@ export function HomeView({
   onNavigate,
 }: HomeViewProps) {
   const accent = ACCENT_THEME_MAP[profile.accentColor] ?? ACCENT_THEME_MAP.purple;
+  const hasBio = Boolean(profile.bio.trim());
   const completedSteps = [
     Boolean(profile.displayName),
     Boolean(profile.username),
-    Boolean(profile.bio.trim()),
+    hasBio,
     Boolean(profile.avatarUrl),
     Boolean(profile.bannerUrl),
   ];
@@ -32,6 +33,7 @@ export function HomeView({
         <div className={`h-28 bg-gradient-to-r ${accent.gradientClass} relative`}>
           {profile.bannerUrl && (
             <img
+              key="home-banner-img"
               src={profile.bannerUrl}
               alt="Your profile banner"
               referrerPolicy="no-referrer"
@@ -45,24 +47,36 @@ export function HomeView({
           <div className="flex items-end gap-4">
             {profile.avatarUrl ? (
               <img
+                key="home-avatar-img"
                 src={profile.avatarUrl}
                 alt={profile.displayName}
                 referrerPolicy="no-referrer"
                 className="w-16 h-16 rounded-2xl object-cover border-2 border-[#12121B] bg-zinc-900 shrink-0"
               />
             ) : (
-              <div className="w-16 h-16 rounded-2xl bg-purple-600/30 border-2 border-[#12121B] flex items-center justify-center font-display text-lg font-bold text-purple-200 shrink-0">
-                {profile.displayName.slice(0, 2).toUpperCase()}
+              <div
+                key="home-avatar-fallback"
+                translate="no"
+                className="notranslate w-16 h-16 rounded-2xl bg-purple-600/30 border-2 border-[#12121B] flex items-center justify-center font-display text-lg font-bold text-purple-200 shrink-0"
+              >
+                <span>{profile.displayName.slice(0, 2).toUpperCase()}</span>
               </div>
             )}
             <div className="space-y-1">
               <h1 className="font-display text-2xl font-semibold text-white tracking-tight">
-                Welcome back, {profile.displayName}
+                <span>Welcome back, </span>
+                <span>{profile.displayName}</span>
               </h1>
               <p className="text-sm text-zinc-400">
-                <span className="font-mono text-zinc-300">@{profile.username}</span>
-                <span className="mx-2" aria-hidden="true">·</span>
-                <span>{account.email}</span>
+                <span translate="no" className="notranslate font-mono text-zinc-300">
+                  @{profile.username}
+                </span>
+                <span className="mx-2" aria-hidden="true">
+                  ·
+                </span>
+                <span translate="no" className="notranslate">
+                  {account.email}
+                </span>
               </p>
             </div>
           </div>
@@ -87,12 +101,16 @@ export function HomeView({
               <User className="w-4 h-4 text-purple-400" />
             </div>
             <p className="font-display text-2xl font-semibold text-white tabular-nums">
-              {completedCount} / {completedSteps.length}
+              <span translate="no" className="notranslate">
+                {completedCount} / {completedSteps.length}
+              </span>
             </p>
             <p className="text-sm text-zinc-400">
-              {profile.bio.trim()
-                ? 'Your display name, handle, bio, and media presets are configured.'
-                : 'Add a short biography so future friends recognize your profile.'}
+              <span key={hasBio ? 'bio-ready' : 'bio-missing'}>
+                {hasBio
+                  ? 'Your display name, handle, bio, and media presets are configured.'
+                  : 'Add a short biography so future friends recognize your profile.'}
+              </span>
             </p>
           </div>
           <button
@@ -112,10 +130,13 @@ export function HomeView({
               <Bell className="w-4 h-4 text-indigo-400" />
             </div>
             <p className="font-display text-2xl font-semibold text-white tabular-nums">
-              {unreadNotifications} unread
+              <span translate="no" className="notranslate">
+                {unreadNotifications}
+              </span>
+              <span> unread</span>
             </p>
             <p className="text-sm text-zinc-400">
-              Account activity and security notices are synced in real time.
+              <span>Account activity and security notices are synced in real time.</span>
             </p>
           </div>
           <button
@@ -139,7 +160,7 @@ export function HomeView({
               <span>Verified</span>
             </p>
             <p className="text-sm text-zinc-400">
-              Private account data is isolated from public profile reads.
+              <span>Private account data is isolated from public profile reads.</span>
             </p>
           </div>
           <button
@@ -157,11 +178,13 @@ export function HomeView({
       <section className="rounded-2xl bg-[#12121B] border border-white/[0.08] p-6 space-y-5">
         <div className="space-y-1">
           <h2 className="font-display text-lg font-semibold text-white">
-            Messaging architecture roadmap
+            <span>Messaging architecture roadmap</span>
           </h2>
           <p className="text-sm text-zinc-400">
-            Core identity and profile persistence are active. Messaging, social connections, and
-            calling modules will launch in sequential stages.
+            <span>
+              Core identity and profile persistence are active. Messaging, social connections, and
+              calling modules will launch in sequential stages.
+            </span>
           </p>
         </div>
 
@@ -193,15 +216,19 @@ export function HomeView({
               className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
             >
               <div>
-                <p className="text-sm font-medium text-zinc-100">{item.title}</p>
-                <p className="text-xs text-zinc-400">{item.detail}</p>
+                <p className="text-sm font-medium text-zinc-100">
+                  <span>{item.title}</span>
+                </p>
+                <p className="text-xs text-zinc-400">
+                  <span>{item.detail}</span>
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate(item.route)}
                 className="text-xs font-medium text-purple-400 hover:text-purple-300 transition-colors self-start sm:self-center whitespace-nowrap"
               >
-                Inspect architecture
+                <span>Inspect architecture</span>
               </button>
             </div>
           ))}

@@ -63,6 +63,14 @@ export function ProfileView({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingUploadKind, setPendingUploadKind] = useState<'avatar' | 'banner'>('avatar');
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     setDisplayName(profile.displayName);
@@ -88,18 +96,24 @@ export function ProfileView({
     setCheckingUsername(true);
     try {
       const free = await checkUsernameAvailable(clean);
+      if (!isMountedRef.current) return;
+
       if (free) {
         setUsernameCheckMsg(`@${clean} is available.`);
       } else {
         setFieldErrors((prev) => ({ ...prev, username: `@${clean} is already taken.` }));
       }
     } catch (err) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        username: err instanceof Error ? err.message : 'Unable to check username.',
-      }));
+      if (isMountedRef.current) {
+        setFieldErrors((prev) => ({
+          ...prev,
+          username: err instanceof Error ? err.message : 'Unable to check username.',
+        }));
+      }
     } finally {
-      setCheckingUsername(false);
+      if (isMountedRef.current) {
+        setCheckingUsername(false);
+      }
     }
   }
 
@@ -132,12 +146,16 @@ export function ProfileView({
         }),
       });
       const body = await res.json().catch(() => ({}));
-      setStorageProbeMsg(
-        body.error ||
-          'External file storage is not configured. Use a built-in studio preset or a verified HTTPS URL below.',
-      );
+      if (isMountedRef.current) {
+        setStorageProbeMsg(
+          body.error ||
+            'External file storage is not configured. Use a built-in studio preset or a verified HTTPS URL below.',
+        );
+      }
     } catch {
-      setStorageProbeMsg('Unable to reach storage validation endpoint.');
+      if (isMountedRef.current) {
+        setStorageProbeMsg('Unable to reach storage validation endpoint.');
+      }
     }
   }
 
@@ -174,6 +192,8 @@ export function ProfileView({
       });
 
       const validationBody = await validationRes.json().catch(() => ({}));
+      if (!isMountedRef.current) return;
+
       if (!validationRes.ok) {
         if (validationBody.fieldErrors) {
           setFieldErrors(validationBody.fieldErrors);
@@ -189,11 +209,17 @@ export function ProfileView({
       });
 
       await onProfileSaved();
-      setSaveSuccess('Profile updated and saved to database.');
+      if (isMountedRef.current) {
+        setSaveSuccess('Profile updated and saved to database.');
+      }
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Unable to save profile changes.');
+      if (isMountedRef.current) {
+        setSaveError(err instanceof Error ? err.message : 'Unable to save profile changes.');
+      }
     } finally {
-      setSaving(false);
+      if (isMountedRef.current) {
+        setSaving(false);
+      }
     }
   }
 
@@ -205,14 +231,16 @@ export function ProfileView({
       })
     : 'Recently created';
 
+  const previewHandle = normalizeUsername(username) || profile.username;
+
   return (
     <div className="max-w-5xl mx-auto space-y-8">
       <div className="space-y-1">
         <h1 className="font-display text-2xl font-semibold text-white tracking-tight">
-          Profile customization
+          <span>Profile customization</span>
         </h1>
         <p className="text-sm text-zinc-400">
-          Update your public identity, handle, biography, visuals, and accent color.
+          <span>Update your public identity, handle, biography, visuals, and accent color.</span>
         </p>
       </div>
 
@@ -224,6 +252,7 @@ export function ProfileView({
         <div className={`h-40 sm:h-48 relative bg-gradient-to-br ${activeTheme.gradientClass}`}>
           {bannerUrl && !bannerBroken && (
             <img
+              key="profile-banner-img"
               src={bannerUrl}
               alt="Profile banner preview"
               referrerPolicy="no-referrer"
@@ -238,6 +267,7 @@ export function ProfileView({
           <div className="flex items-end justify-between gap-4">
             {avatarUrl && !avatarBroken ? (
               <img
+                key="profile-avatar-img"
                 src={avatarUrl}
                 alt={`${displayName || username} avatar preview`}
                 referrerPolicy="no-referrer"
@@ -245,27 +275,36 @@ export function ProfileView({
                 className="w-24 h-24 rounded-2xl object-cover border-4 border-[#12121B] bg-zinc-900"
               />
             ) : (
-              <div className="w-24 h-24 rounded-2xl border-4 border-[#12121B] bg-purple-600/25 flex items-center justify-center font-display text-2xl font-bold text-purple-200">
-                {(displayName || username || 'CU').slice(0, 2).toUpperCase()}
+              <div
+                key="profile-avatar-fallback"
+                translate="no"
+                className="notranslate w-24 h-24 rounded-2xl border-4 border-[#12121B] bg-purple-600/25 flex items-center justify-center font-display text-2xl font-bold text-purple-200"
+              >
+                <span>{(displayName || username || 'CU').slice(0, 2).toUpperCase()}</span>
               </div>
             )}
 
             <span className={`text-xs font-medium ${activeTheme.badgeTextClass}`}>
-              {activeTheme.label} accent
+              <span>{activeTheme.label}</span>
+              <span> accent</span>
             </span>
           </div>
 
           <div className="space-y-1">
             <h2 className="font-display text-xl font-semibold text-white">
-              {displayName.trim() || 'Display Name'}
+              <span key={displayName.trim() ? 'custom-name' : 'placeholder-name'}>
+                {displayName.trim() || 'Display Name'}
+              </span>
             </h2>
-            <p className="text-sm font-mono text-zinc-400">
-              @{normalizeUsername(username) || profile.username}
+            <p translate="no" className="notranslate text-sm font-mono text-zinc-400">
+              @{previewHandle}
             </p>
           </div>
 
           <p className="text-sm text-zinc-300 max-w-2xl leading-relaxed">
-            {bio.trim() || 'No biography added yet.'}
+            <span key={bio.trim() ? 'custom-bio' : 'placeholder-bio'}>
+              {bio.trim() || 'No biography added yet.'}
+            </span>
           </p>
         </div>
       </section>
@@ -278,6 +317,7 @@ export function ProfileView({
         >
           {saveError && (
             <div
+              key="profile-save-error"
               role="alert"
               className="flex items-start gap-2.5 p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-sm text-rose-200"
             >
@@ -288,6 +328,7 @@ export function ProfileView({
 
           {saveSuccess && (
             <div
+              key="profile-save-success"
               role="status"
               className="flex items-start gap-2.5 p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-sm text-emerald-200"
             >
@@ -299,7 +340,7 @@ export function ProfileView({
           <div className="grid sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <label htmlFor="profile-display-name" className="block text-sm font-medium text-zinc-200">
-                Display name
+                <span>Display name</span>
               </label>
               <input
                 id="profile-display-name"
@@ -310,17 +351,22 @@ export function ProfileView({
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0B11] border border-white/10 text-sm text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
               />
               {fieldErrors.displayName && (
-                <p className="text-xs text-rose-400">{fieldErrors.displayName}</p>
+                <p key="err-display-name" className="text-xs text-rose-400">
+                  <span>{fieldErrors.displayName}</span>
+                </p>
               )}
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="profile-username" className="block text-sm font-medium text-zinc-200">
-                Username
+                <span>Username</span>
               </label>
               <div className="flex gap-2">
                 <div className="relative flex-1">
-                  <span className="text-sm font-mono text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2">
+                  <span
+                    translate="no"
+                    className="notranslate text-sm font-mono text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  >
                     @
                   </span>
                   <input
@@ -340,14 +386,20 @@ export function ProfileView({
                   disabled={checkingUsername}
                   className="px-3 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 text-xs font-medium text-zinc-200 whitespace-nowrap shrink-0"
                 >
-                  {checkingUsername ? 'Checking...' : 'Check'}
+                  <span key={checkingUsername ? 'checking-username' : 'check-username'}>
+                    {checkingUsername ? 'Checking...' : 'Check'}
+                  </span>
                 </button>
               </div>
               {fieldErrors.username && (
-                <p className="text-xs text-rose-400">{fieldErrors.username}</p>
+                <p key="err-username" className="text-xs text-rose-400">
+                  <span>{fieldErrors.username}</span>
+                </p>
               )}
               {usernameCheckMsg && !fieldErrors.username && (
-                <p className="text-xs text-emerald-400">{usernameCheckMsg}</p>
+                <p key="msg-username-ok" className="text-xs text-emerald-400">
+                  <span>{usernameCheckMsg}</span>
+                </p>
               )}
             </div>
           </div>
@@ -355,9 +407,9 @@ export function ProfileView({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label htmlFor="profile-bio" className="block text-sm font-medium text-zinc-200">
-                Biography
+                <span>Biography</span>
               </label>
-              <span className="text-xs font-mono tabular-nums text-zinc-500">
+              <span translate="no" className="notranslate text-xs font-mono tabular-nums text-zinc-500">
                 {bio.length} / 280
               </span>
             </div>
@@ -370,7 +422,11 @@ export function ProfileView({
               placeholder="Share what you are working on or your interests."
               className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0B11] border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 resize-none"
             />
-            {fieldErrors.bio && <p className="text-xs text-rose-400">{fieldErrors.bio}</p>}
+            {fieldErrors.bio && (
+              <p key="err-bio" className="text-xs text-rose-400">
+                <span>{fieldErrors.bio}</span>
+              </p>
+            )}
           </div>
 
           {/* Accent Color Selector */}
@@ -394,7 +450,7 @@ export function ProfileView({
                   >
                     <span className={`w-3 h-3 rounded-full ${theme.swatchClass}`} />
                     <span>{theme.label}</span>
-                    {selected && <Check className="w-3.5 h-3.5 text-purple-300" />}
+                    {selected && <Check key="accent-check" className="w-3.5 h-3.5 text-purple-300" />}
                   </button>
                 );
               })}
@@ -406,7 +462,7 @@ export function ProfileView({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="profile-avatar-url" className="text-sm font-medium text-zinc-200">
-                  Profile picture
+                  <span>Profile picture</span>
                 </label>
                 <button
                   type="button"
@@ -429,7 +485,9 @@ export function ProfileView({
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0B11] border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
               />
               {fieldErrors.avatarUrl && (
-                <p className="text-xs text-rose-400">{fieldErrors.avatarUrl}</p>
+                <p key="err-avatar-url" className="text-xs text-rose-400">
+                  <span>{fieldErrors.avatarUrl}</span>
+                </p>
               )}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 {BUILTIN_AVATAR_PRESETS.map((preset) => (
@@ -456,7 +514,7 @@ export function ProfileView({
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="profile-banner-url" className="text-sm font-medium text-zinc-200">
-                  Profile banner
+                  <span>Profile banner</span>
                 </label>
                 <button
                   type="button"
@@ -479,7 +537,9 @@ export function ProfileView({
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#0B0B11] border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
               />
               {fieldErrors.bannerUrl && (
-                <p className="text-xs text-rose-400">{fieldErrors.bannerUrl}</p>
+                <p key="err-banner-url" className="text-xs text-rose-400">
+                  <span>{fieldErrors.bannerUrl}</span>
+                </p>
               )}
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 {BUILTIN_BANNER_PRESETS.map((preset) => (
@@ -514,6 +574,7 @@ export function ProfileView({
 
             {storageProbeMsg && (
               <div
+                key="storage-probe-msg"
                 role="status"
                 className="flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/30 text-xs text-amber-200 leading-relaxed"
               >
@@ -530,7 +591,9 @@ export function ProfileView({
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 disabled:opacity-60 text-white text-sm font-medium transition-all"
             >
               <Save className="w-4 h-4" />
-              <span>{saving ? 'Saving changes...' : 'Save profile'}</span>
+              <span key={saving ? 'saving-profile' : 'save-profile'}>
+                {saving ? 'Saving changes...' : 'Save profile'}
+              </span>
             </button>
           </div>
         </form>
@@ -538,24 +601,34 @@ export function ProfileView({
         {/* Right Side: Account Metadata & Storage Status */}
         <aside className="lg:col-span-4 space-y-6">
           <div className="rounded-2xl bg-[#12121B] border border-white/[0.08] p-6 space-y-4">
-            <h3 className="font-display text-base font-semibold text-white">Account information</h3>
+            <h3 className="font-display text-base font-semibold text-white">
+              <span>Account information</span>
+            </h3>
             <dl className="space-y-3 text-sm">
               <div className="flex flex-col gap-0.5">
                 <dt className="text-xs text-zinc-500">Email address (private)</dt>
-                <dd className="text-zinc-200 break-all">{account.email}</dd>
+                <dd translate="no" className="notranslate text-zinc-200 break-all">
+                  {account.email}
+                </dd>
               </div>
               <div className="flex flex-col gap-0.5">
                 <dt className="text-xs text-zinc-500">Account ID</dt>
-                <dd className="font-mono text-xs text-zinc-400 break-all">{account.uid}</dd>
+                <dd translate="no" className="notranslate font-mono text-xs text-zinc-400 break-all">
+                  {account.uid}
+                </dd>
               </div>
               <div className="flex flex-col gap-0.5">
                 <dt className="text-xs text-zinc-500">Member since</dt>
-                <dd className="text-zinc-200 tabular-nums">{createdLabel}</dd>
+                <dd className="text-zinc-200 tabular-nums">
+                  <span>{createdLabel}</span>
+                </dd>
               </div>
               <div className="flex flex-col gap-0.5">
                 <dt className="text-xs text-zinc-500">Email verification</dt>
                 <dd className="text-zinc-200">
-                  {firebaseUser.emailVerified ? 'Verified' : 'Pending verification'}
+                  <span key={firebaseUser.emailVerified ? 'email-verified' : 'email-pending'}>
+                    {firebaseUser.emailVerified ? 'Verified' : 'Pending verification'}
+                  </span>
                 </dd>
               </div>
             </dl>
@@ -565,16 +638,22 @@ export function ProfileView({
             <div className="flex items-center gap-2">
               <HardDrive className="w-4 h-4 text-purple-400" />
               <h3 className="font-display text-base font-semibold text-white">
-                External file storage
+                <span>External file storage</span>
               </h3>
             </div>
             <p className="text-xs text-zinc-400 leading-relaxed">
-              {storageStatus?.configured
-                ? storageStatus.message
-                : 'Binary avatar and banner uploads require configuring BLOB_READ_WRITE_TOKEN or S3 credentials. Until configured, preset studio artwork and verified HTTPS image URLs remain available.'}
+              <span key={storageStatus?.configured ? 'storage-configured' : 'storage-unconfigured'}>
+                {storageStatus?.configured
+                  ? storageStatus.message
+                  : 'Binary avatar and banner uploads require configuring BLOB_READ_WRITE_TOKEN or S3 credentials. Until configured, preset studio artwork and verified HTTPS image URLs remain available.'}
+              </span>
             </p>
             <p className="text-xs font-mono text-zinc-500">
-              Provider: {storageStatus?.provider ?? 'none'} · Max 5 MB (JPEG, PNG, WebP)
+              <span>Provider: </span>
+              <span translate="no" className="notranslate">
+                {storageStatus?.provider ?? 'none'}
+              </span>
+              <span> · Max 5 MB (JPEG, PNG, WebP)</span>
             </p>
           </div>
         </aside>

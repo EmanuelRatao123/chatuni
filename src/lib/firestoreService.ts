@@ -5,7 +5,6 @@ import {
   getDoc,
   limit,
   onSnapshot,
-  orderBy,
   query,
   serverTimestamp,
   Timestamp,
@@ -213,22 +212,28 @@ export function subscribeUserNotifications(
   const q = query(
     collection(db, 'notifications'),
     where('userId', '==', uid),
-    orderBy('createdAt', 'desc'),
     limit(30),
   );
 
   return onSnapshot(
     q,
     (snapshot) => {
-      const items: UserNotificationRecord[] = snapshot.docs.map((docSnap) => ({
-        id: docSnap.id,
-        ...(docSnap.data() as Omit<UserNotificationRecord, 'id'>),
-      }));
+      const items: UserNotificationRecord[] = snapshot.docs
+        .map((docSnap) => ({
+          id: docSnap.id,
+          ...(docSnap.data() as Omit<UserNotificationRecord, 'id'>),
+        }))
+        .sort((a, b) => {
+          const aMs = a.createdAt ? a.createdAt.toMillis() : 0;
+          const bMs = b.createdAt ? b.createdAt.toMillis() : 0;
+          return bMs - aMs;
+        });
       onData(items);
     },
     (error) => {
       if (onError) {
         onError(error instanceof Error ? error : new Error(String(error)));
+        return;
       }
       handleFirestoreError(error, OperationType.LIST, 'notifications');
     },

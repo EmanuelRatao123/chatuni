@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   createUserWithEmailAndPassword,
   sendEmailVerification,
@@ -43,6 +43,15 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
   const [submitting, setSubmitting] = useState(false);
   const [backdropFailed, setBackdropFailed] = useState(false);
 
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   function switchMode(next: AuthMode) {
     setMode(next);
     setFieldErrors({});
@@ -77,9 +86,13 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
     try {
       await signInWithPopup(auth, googleAuthProvider);
     } catch (err) {
-      setFormError(mapFirebaseAuthError(err));
+      if (isMountedRef.current) {
+        setFormError(mapFirebaseAuthError(err));
+      }
     } finally {
-      setSubmitting(false);
+      if (isMountedRef.current) {
+        setSubmitting(false);
+      }
     }
   }
 
@@ -117,6 +130,8 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
       });
 
       const serverBody = await serverCheck.json().catch(() => ({}));
+      if (!isMountedRef.current) return;
+
       if (!serverCheck.ok) {
         if (serverBody.fieldErrors) {
           setFieldErrors(serverBody.fieldErrors);
@@ -126,6 +141,8 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
       }
 
       const usernameAvailable = await checkUsernameAvailable(parsed.data.username);
+      if (!isMountedRef.current) return;
+
       if (!usernameAvailable) {
         setFieldErrors({ username: 'That username is already taken.' });
         return;
@@ -138,6 +155,7 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
       );
 
       await sendEmailVerification(credential.user);
+      if (!isMountedRef.current) return;
 
       if (credential.user.emailVerified) {
         await claimInitialAccount({
@@ -152,9 +170,13 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
         );
       }
     } catch (err) {
-      setFormError(mapFirebaseAuthError(err));
+      if (isMountedRef.current) {
+        setFormError(mapFirebaseAuthError(err));
+      }
     } finally {
-      setSubmitting(false);
+      if (isMountedRef.current) {
+        setSubmitting(false);
+      }
     }
   }
 
@@ -182,6 +204,8 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
       });
 
       const serverBody = await serverCheck.json().catch(() => ({}));
+      if (!isMountedRef.current) return;
+
       if (!serverCheck.ok) {
         if (serverBody.fieldErrors) {
           setFieldErrors(serverBody.fieldErrors);
@@ -193,6 +217,8 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
       if (!isEmailIdentifier(parsed.data.identifier)) {
         const cleanHandle = normalizeUsername(parsed.data.identifier);
         const isFree = await checkUsernameAvailable(cleanHandle);
+        if (!isMountedRef.current) return;
+
         if (isFree) {
           setFieldErrors({ identifier: 'No account found with that username.' });
           return;
@@ -205,9 +231,13 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
 
       await signInWithEmailAndPassword(auth, parsed.data.identifier.trim(), parsed.data.password);
     } catch (err) {
-      setFormError(mapFirebaseAuthError(err));
+      if (isMountedRef.current) {
+        setFormError(mapFirebaseAuthError(err));
+      }
     } finally {
-      setSubmitting(false);
+      if (isMountedRef.current) {
+        setSubmitting(false);
+      }
     }
   }
 
@@ -235,19 +265,27 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
       });
 
       const serverBody = await serverCheck.json().catch(() => ({}));
+      if (!isMountedRef.current) return;
+
       if (!serverCheck.ok) {
         setFormError(serverBody.error || 'Unable to process recovery request.');
         return;
       }
 
       await sendPasswordResetEmail(auth, parsed.data.email);
-      setFormSuccess(
-        `If an account exists for ${parsed.data.email}, a password reset link has been sent.`,
-      );
+      if (isMountedRef.current) {
+        setFormSuccess(
+          `If an account exists for ${parsed.data.email}, a password reset link has been sent.`,
+        );
+      }
     } catch (err) {
-      setFormError(mapFirebaseAuthError(err));
+      if (isMountedRef.current) {
+        setFormError(mapFirebaseAuthError(err));
+      }
     } finally {
-      setSubmitting(false);
+      if (isMountedRef.current) {
+        setSubmitting(false);
+      }
     }
   }
 
@@ -257,6 +295,7 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
       <div className="relative hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col justify-between p-12 overflow-hidden border-r border-white/[0.07]">
         {!backdropFailed ? (
           <img
+            key="backdrop-img"
             src={AUTH_BACKDROP}
             alt="Chatuni dark architectural glass environment"
             referrerPolicy="no-referrer"
@@ -264,7 +303,10 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
             className="absolute inset-0 h-full w-full object-cover opacity-75"
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#161026] via-[#0D0D16] to-[#09090E]" />
+          <div
+            key="backdrop-fallback"
+            className="absolute inset-0 bg-gradient-to-br from-[#161026] via-[#0D0D16] to-[#09090E]"
+          />
         )}
         <div
           aria-hidden="true"
@@ -273,20 +315,27 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
 
         <div className="relative z-10 flex items-center gap-3">
           <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-purple-950/50">
-            <span className="font-display font-bold text-white text-base">C</span>
+            <span translate="no" className="notranslate font-display font-bold text-white text-base">
+              C
+            </span>
           </div>
-          <span className="font-display text-lg font-semibold tracking-tight text-white">
+          <span
+            translate="no"
+            className="notranslate font-display text-lg font-semibold tracking-tight text-white"
+          >
             Chatuni 2.0
           </span>
         </div>
 
         <div className="relative z-10 max-w-xl space-y-6">
           <h1 className="font-display text-4xl xl:text-5xl font-semibold tracking-tight text-white leading-[1.12] [text-wrap:balance]">
-            Focused social messaging built on verified identity.
+            <span>Focused social messaging built on verified identity.</span>
           </h1>
           <p className="text-base text-zinc-300 leading-relaxed max-w-lg">
-            Claim your unique handle, customize your public profile card, and prepare your workspace
-            for private threads, channels, and real-time voice rooms.
+            <span>
+              Claim your unique handle, customize your public profile card, and prepare your workspace
+              for private threads, channels, and real-time voice rooms.
+            </span>
           </p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-zinc-400">
             <span>Unique handles</span>
@@ -304,29 +353,47 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
           {/* Mobile Brand Header */}
           <div className="flex lg:hidden items-center gap-3">
             <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center">
-              <span className="font-display font-bold text-white text-base">C</span>
+              <span translate="no" className="notranslate font-display font-bold text-white text-base">
+                C
+              </span>
             </div>
-            <span className="font-display text-lg font-semibold tracking-tight text-white">
+            <span
+              translate="no"
+              className="notranslate font-display text-lg font-semibold tracking-tight text-white"
+            >
               Chatuni 2.0
             </span>
           </div>
 
           <div className="space-y-2">
             <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-[-0.01em] text-white">
-              {mode === 'login' && 'Sign in to Chatuni'}
-              {mode === 'register' && 'Create your account'}
-              {mode === 'recovery' && 'Reset your password'}
+              {mode === 'login' && <span key="heading-login">Sign in to Chatuni</span>}
+              {mode === 'register' && <span key="heading-register">Create your account</span>}
+              {mode === 'recovery' && <span key="heading-recovery">Reset your password</span>}
             </h2>
             <p className="text-sm text-zinc-400">
-              {mode === 'login' && 'Access your protected workspace, profile, and notifications.'}
-              {mode === 'register' && 'Reserve a unique username and secure your Chatuni account.'}
-              {mode === 'recovery' && 'Enter your account email to receive a password reset link.'}
+              {mode === 'login' && (
+                <span key="subtitle-login">
+                  Access your protected workspace, profile, and notifications.
+                </span>
+              )}
+              {mode === 'register' && (
+                <span key="subtitle-register">
+                  Reserve a unique username and secure your Chatuni account.
+                </span>
+              )}
+              {mode === 'recovery' && (
+                <span key="subtitle-recovery">
+                  Enter your account email to receive a password reset link.
+                </span>
+              )}
             </p>
           </div>
 
           {/* Mode Segmented Switch */}
           {mode !== 'recovery' && (
             <div
+              key="auth-tablist"
               role="tablist"
               aria-label="Authentication mode"
               className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#12121B] border border-white/[0.08]"
@@ -342,7 +409,7 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                Sign in
+                <span>Sign in</span>
               </button>
               <button
                 type="button"
@@ -355,13 +422,14 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                Create account
+                <span>Create account</span>
               </button>
             </div>
           )}
 
           {formError && (
             <div
+              key="form-error"
               role="alert"
               className="flex items-start gap-3 p-3.5 rounded-xl bg-rose-950/40 border border-rose-500/30 text-sm text-rose-200"
             >
@@ -372,6 +440,7 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
 
           {formSuccess && (
             <div
+              key="form-success"
               role="status"
               className="flex items-start gap-3 p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-sm text-emerald-200"
             >
@@ -381,10 +450,10 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
           )}
 
           {mode === 'login' && (
-            <form onSubmit={handleLoginSubmit} noValidate className="space-y-4">
+            <form key="login-form" onSubmit={handleLoginSubmit} noValidate className="space-y-4">
               <div className="space-y-1.5">
                 <label htmlFor="login-identifier" className="block text-sm font-medium text-zinc-200">
-                  Email or username
+                  <span>Email or username</span>
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -400,21 +469,23 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                   />
                 </div>
                 {fieldErrors.identifier && (
-                  <p className="text-xs text-rose-400">{fieldErrors.identifier}</p>
+                  <p key="err-login-identifier" className="text-xs text-rose-400">
+                    <span>{fieldErrors.identifier}</span>
+                  </p>
                 )}
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label htmlFor="login-password" className="block text-sm font-medium text-zinc-200">
-                    Password
+                    <span>Password</span>
                   </label>
                   <button
                     type="button"
                     onClick={() => switchMode('recovery')}
                     className="text-xs font-medium text-purple-400 hover:text-purple-300 transition-colors"
                   >
-                    Forgot password?
+                    <span>Forgot password?</span>
                   </button>
                 </div>
                 <div className="relative">
@@ -435,11 +506,17 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                     onClick={() => setShowPassword((prev) => !prev)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 p-1"
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {showPassword ? (
+                      <EyeOff key="login-eye-off" className="w-4 h-4" />
+                    ) : (
+                      <Eye key="login-eye-on" className="w-4 h-4" />
+                    )}
                   </button>
                 </div>
                 {fieldErrors.password && (
-                  <p className="text-xs text-rose-400">{fieldErrors.password}</p>
+                  <p key="err-login-password" className="text-xs text-rose-400">
+                    <span>{fieldErrors.password}</span>
+                  </p>
                 )}
               </div>
 
@@ -448,20 +525,25 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                 disabled={submitting}
                 className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 disabled:opacity-60 text-white text-sm font-medium transition-all"
               >
-                <span>{submitting ? 'Signing in...' : 'Sign in'}</span>
+                <span key={submitting ? 'login-busy' : 'login-idle'}>
+                  {submitting ? 'Signing in...' : 'Sign in'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
           )}
 
           {mode === 'register' && (
-            <form onSubmit={handleRegisterSubmit} noValidate className="space-y-4">
+            <form key="register-form" onSubmit={handleRegisterSubmit} noValidate className="space-y-4">
               <div className="space-y-1.5">
                 <label htmlFor="reg-username" className="block text-sm font-medium text-zinc-200">
-                  Username
+                  <span>Username</span>
                 </label>
                 <div className="relative">
-                  <span className="text-sm font-mono text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none">
+                  <span
+                    translate="no"
+                    className="notranslate text-sm font-mono text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  >
                     @
                   </span>
                   <input
@@ -476,17 +558,19 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                   />
                 </div>
                 {fieldErrors.username ? (
-                  <p className="text-xs text-rose-400">{fieldErrors.username}</p>
+                  <p key="err-reg-username" className="text-xs text-rose-400">
+                    <span>{fieldErrors.username}</span>
+                  </p>
                 ) : (
-                  <p className="text-xs text-zinc-500">
-                    3–24 characters using lowercase letters, numbers, or underscores.
+                  <p key="hint-reg-username" className="text-xs text-zinc-500">
+                    <span>3–24 characters using lowercase letters, numbers, or underscores.</span>
                   </p>
                 )}
               </div>
 
               <div className="space-y-1.5">
                 <label htmlFor="reg-email" className="block text-sm font-medium text-zinc-200">
-                  Email address
+                  <span>Email address</span>
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -501,12 +585,16 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                     className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#12121B] border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
                   />
                 </div>
-                {fieldErrors.email && <p className="text-xs text-rose-400">{fieldErrors.email}</p>}
+                {fieldErrors.email && (
+                  <p key="err-reg-email" className="text-xs text-rose-400">
+                    <span>{fieldErrors.email}</span>
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">
                 <label htmlFor="reg-password" className="block text-sm font-medium text-zinc-200">
-                  Password
+                  <span>Password</span>
                 </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -526,11 +614,17 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                     onClick={() => setShowPassword((prev) => !prev)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 p-1"
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    {showPassword ? (
+                      <EyeOff key="reg-eye-off" className="w-4 h-4" />
+                    ) : (
+                      <Eye key="reg-eye-on" className="w-4 h-4" />
+                    )}
                   </button>
                 </div>
                 {fieldErrors.password && (
-                  <p className="text-xs text-rose-400">{fieldErrors.password}</p>
+                  <p key="err-reg-password" className="text-xs text-rose-400">
+                    <span>{fieldErrors.password}</span>
+                  </p>
                 )}
               </div>
 
@@ -539,7 +633,7 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                   htmlFor="reg-confirm-password"
                   className="block text-sm font-medium text-zinc-200"
                 >
-                  Confirm password
+                  <span>Confirm password</span>
                 </label>
                 <div className="relative">
                   <KeyRound className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -555,7 +649,9 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                   />
                 </div>
                 {fieldErrors.confirmPassword && (
-                  <p className="text-xs text-rose-400">{fieldErrors.confirmPassword}</p>
+                  <p key="err-reg-confirm" className="text-xs text-rose-400">
+                    <span>{fieldErrors.confirmPassword}</span>
+                  </p>
                 )}
               </div>
 
@@ -564,17 +660,19 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                 disabled={submitting}
                 className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 disabled:opacity-60 text-white text-sm font-medium transition-all"
               >
-                <span>{submitting ? 'Creating account...' : 'Create account'}</span>
+                <span key={submitting ? 'reg-busy' : 'reg-idle'}>
+                  {submitting ? 'Creating account...' : 'Create account'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
           )}
 
           {mode === 'recovery' && (
-            <form onSubmit={handleRecoverySubmit} noValidate className="space-y-4">
+            <form key="recovery-form" onSubmit={handleRecoverySubmit} noValidate className="space-y-4">
               <div className="space-y-1.5">
                 <label htmlFor="rec-email" className="block text-sm font-medium text-zinc-200">
-                  Account email
+                  <span>Account email</span>
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -589,7 +687,11 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                     className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#12121B] border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
                   />
                 </div>
-                {fieldErrors.email && <p className="text-xs text-rose-400">{fieldErrors.email}</p>}
+                {fieldErrors.email && (
+                  <p key="err-rec-email" className="text-xs text-rose-400">
+                    <span>{fieldErrors.email}</span>
+                  </p>
+                )}
               </div>
 
               <button
@@ -597,7 +699,9 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                 disabled={submitting}
                 className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 disabled:opacity-60 text-white text-sm font-medium transition-all"
               >
-                <span>{submitting ? 'Sending link...' : 'Send reset link'}</span>
+                <span key={submitting ? 'rec-busy' : 'rec-idle'}>
+                  {submitting ? 'Sending link...' : 'Send reset link'}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 
@@ -606,13 +710,13 @@ export function AuthView({ initialMode = 'login', redirectMessage = null }: Auth
                 onClick={() => switchMode('login')}
                 className="w-full py-2 text-sm text-zinc-400 hover:text-zinc-200 transition-colors"
               >
-                Back to sign in
+                <span>Back to sign in</span>
               </button>
             </form>
           )}
 
           {mode !== 'recovery' && (
-            <div className="space-y-4 pt-2 border-t border-white/[0.07]">
+            <div key="google-oauth-section" className="space-y-4 pt-2 border-t border-white/[0.07]">
               <button
                 type="button"
                 disabled={submitting}
